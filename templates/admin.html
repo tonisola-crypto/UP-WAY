@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <title>UPWAY - Admin</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- HIGHCHARTS 3D & WORDCLOUD -->
+    <script src="https://code.highcharts.com/highcharts.js"></script>
+    <script src="https://code.highcharts.com/highcharts-3d.js"></script>
+    <script src="https://code.highcharts.com/modules/cylinder.js"></script>
+    <script src="https://code.highcharts.com/modules/funnel.js"></script>
+    <script src="https://code.highcharts.com/modules/funnel3d.js"></script>
+    <script src="https://code.highcharts.com/modules/pyramid3d.js"></script>
+    <script src="https://code.highcharts.com/modules/wordcloud.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #1e293b;       /* Slate 800 - Più chiaro del precedente */
+            --sidebar-bg: #334155;     /* Slate 700 */
+            --panel-bg: rgba(255, 255, 255, 0.1);
+            --accent: #3b82f6;
+            --text-main: #f1f5f9;
+        }
+
+        /* ANIMAZIONE LAMPEGGIANTE */
+        @keyframes blink-green {
+            0% { background-color: #059669; box-shadow: 0 0 5px #059669; }
+            50% { background-color: #10b981; box-shadow: 0 0 20px #10b981; }
+            100% { background-color: #059669; box-shadow: 0 0 5px #059669; }
+        }
+        @keyframes blink-red {
+            0% { background-color: #991b1b; box-shadow: 0 0 5px #991b1b; }
+            50% { background-color: #ef4444; box-shadow: 0 0 20px #ef4444; }
+            100% { background-color: #991b1b; box-shadow: 0 0 5px #991b1b; }
+        }
+        .status-badge {
+            font-size: 0.8rem;
+            font-weight: 800;
+            padding: 5px 12px;
+            border-radius: 50px;
+            color: white;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: inline-block;
+            margin-bottom: 15px;
+        }
+        .status-open { animation: blink-green 1.5s infinite; }
+        .status-closed { animation: blink-red 1.5s infinite; }
+
+        body { 
+            background-color: var(--bg-color); 
+            background-image: linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
+            background-size: 40px 40px; 
+            color: var(--text-main); 
+            overflow: hidden; /* ANCORAGGIO: Niente scroll sulla pagina intera */
+            margin: 0; 
+            display: flex; 
+            height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        /* --- SIDEBAR ANCORATA --- */
+        .sidebar { 
+            width: 400px; 
+            min-width: 350px; 
+            max-width: 600px; 
+            background: var(--sidebar-bg); 
+            display: flex; 
+            flex-direction: column; 
+            border-right: 1px solid rgba(255,255,255,0.2); 
+            box-shadow: 5px 0 25px rgba(0,0,0,0.2); 
+            position: relative; 
+            z-index: 10;
+            height: 100%;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            background: rgba(0,0,0,0.2);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .sidebar-content { 
+            padding: 20px; 
+            overflow-y: auto; /* Scroll solo dentro la sidebar se serve */
+            flex: 1; 
+        }
+
+        .resizer { width: 8px; cursor: col-resize; position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; background: rgba(255,255,255,0.05); }
+        .resizer:hover { background: var(--accent); }
+
+        /* --- MAIN CONTENT ANCORATO --- */
+        .main-content { 
+            flex: 1; 
+            padding: 40px; 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100%;
+            position: relative;
+        }
+        
+        /* ACCORDION STYLES */
+        .accordion-item { background: transparent; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px !important; margin-bottom: 15px; overflow: hidden; }
+        .accordion-button { background: rgba(255,255,255,0.1); color: white; font-weight: bold; cursor: grab; }
+        .accordion-button:active { cursor: grabbing; }
+        .accordion-button:not(.collapsed) { background: rgba(59, 130, 246, 0.4); color: white; box-shadow: none; }
+        .accordion-button:focus { box-shadow: none; }
+        .accordion-body { background: rgba(0,0,0,0.15); color: #ddd; padding: 15px; }
+
+        .form-control, .form-select { background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.3); color: white; }
+        .form-control:focus, .form-select:focus { background: rgba(0,0,0,0.4); border-color: var(--accent); color: white; box-shadow: 0 0 10px rgba(59, 130, 246, 0.3); }
+        .form-control::placeholder { color: rgba(255,255,255,0.4); }
+
+        /* --- EDITOR CON NUMERI DI RIGA --- */
+        .editor-container {
+            display: flex;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 6px;
+            background: rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        .line-numbers {
+            background: rgba(0,0,0,0.3);
+            color: rgba(255,255,255,0.4);
+            padding: 6px 10px;
+            text-align: right;
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 24px; /* Deve combaciare con textarea */
+            border-right: 1px solid rgba(255,255,255,0.1);
+            user-select: none;
+            min-width: 40px;
+        }
+        #oInput {
+            border: none;
+            background: transparent;
+            color: white;
+            padding: 6px 10px;
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 24px; /* Deve combaciare con line-numbers */
+            resize: none;
+            outline: none;
+            width: 100%;
+            white-space: pre;
+            overflow-x: auto;
+        }
+        
+        .qr-card { background: white; padding: 15px; border-radius: 10px; color: black; text-align: center; }
+        .qr-img { width: 100%; max-width: 180px; }
+        
+        .chart-container { 
+            width: 95%; 
+            height: 65vh; 
+            background: rgba(30, 41, 59, 0.7); 
+            border: 1px solid rgba(255,255,255,0.2); 
+            border-radius: 20px; 
+            padding: 20px; 
+            backdrop-filter: blur(10px); 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2); 
+            position: relative;
+        }
+    </style>
+</head>
+<body>
+
+{% include 'firebase_config.html' %}
+
+    <div class="sidebar" id="sidebar">
+    <div class="resizer" id="resizer"></div>
+    <div class="sidebar-header d-flex align-items-center" style="padding: 15px 20px;">
+        <img src="{{ url_for('static', filename='images/logo_upway.png') }}" alt="Logo" style="height: 65px; margin-right: 15px; filter: drop-shadow(0 0 5px rgba(255,255,255,0.2));">
+        <h4 class="fw-bold m-0 text-white" style="font-size: 1.8rem; letter-spacing: 1px;">UPWAY</h4>
+        <img src="{{ url_for('static', filename='images/collage_logo.png') }}" alt="Collage" style="height: 45px; margin-left: 20px; filter: drop-shadow(0 0 5px rgba(255,255,255,0.2));">
+        <button onclick="toggleProjector()" class="btn btn-outline-info" style="position: absolute; right: 10px; top: 10px; font-size: 0.6rem; padding: 2px 5px;" title="Premi F6">🖥️ 2° Schermo</button>
+    </div>
+    
+    <div class="sidebar-content">
+        <!-- INDICATORI STATO AFFIANCATI -->
+        <div id="statusContainer" class="text-center mb-3 p-2 bg-dark bg-opacity-25 rounded border border-secondary">
+            <div class="d-flex justify-content-center gap-2">
+                <div id="statusOpen" class="status-badge status-open" style="display: none;">VOTAZIONE APERTA</div>
+                <div id="statusClosed" class="status-badge status-closed" style="display: none;">VOTAZIONE CHIUSA</div>
+            </div>
+        </div>
+
+        <div class="accordion" id="adminMenu">
+            
+            <!-- 1. GESTIONE LIVE -->
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#panelSetup">
+                        ⚡ CONTROLLO LIVE
+                    </button>
+                </h2>
+                <div id="panelSetup" class="accordion-collapse collapse show">
+                    <div class="accordion-body bg-black bg-opacity-25">
+                        
+                        <!-- EDITOR AREA -->
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="small fw-bold text-white-50 text-uppercase" style="letter-spacing: 1px;">Componi Domanda</label>
+                                <button onclick="pulisciCampi()" class="btn btn-sm btn-link text-white-50 p-0 text-decoration-none" title="Pulisci tutti i campi">Cancella</button>
+                            </div>
+                            <input type="text" id="qInput" class="form-control form-control-lg fw-bold bg-dark text-white border-secondary mb-2 shadow-sm" placeholder="Scrivi qui la domanda..." style="border-radius: 8px;">
+                            
+                            <div id="optionsContainer" class="d-grid gap-2 mb-2" style="max-height: 250px; overflow-y: auto;">
+                                <!-- Le opzioni verranno inserite qui dinamicamente -->
+                            </div>
+                            
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <button onclick="addOption()" class="btn btn-sm btn-outline-secondary border-dashed opacity-75" style="border-style: dashed;">+ Aggiungi Opzione</button>
+                                <div class="form-check form-switch m-0" title="Consenti più risposte allo stesso utente">
+                                    <input class="form-check-input" type="checkbox" id="multiCheck">
+                                    <label class="form-check-label small text-white-50" for="multiCheck">Multipla</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- MAIN ACTIONS -->
+                        <div class="row g-2 mb-3">
+                            <div class="col-12">
+                                <button onclick="lanciaSondaggio()" class="btn btn-primary w-100 fw-bold shadow-lg py-2" style="font-size: 1.1rem;">🚀 LANCIA DOMANDA LIVE</button>
+                            </div>
+                            <div class="col-12">
+                                <button onclick="lanciaWordCloud()" class="btn btn-outline-info w-100 btn-sm opacity-75 fw-bold">☁️ AVVIA WORD CLOUD</button>
+                            </div>
+                        </div>
+
+                        <!-- LIVE CONTROLS (Separated) -->
+                        <div class="p-3 rounded border border-secondary bg-dark bg-opacity-50 shadow-sm">
+                            <label class="small fw-bold text-white-50 text-uppercase mb-2 d-block text-center" style="font-size: 0.65rem; letter-spacing: 1.5px;">Pannello Controllo Proiettore</label>
+                            
+                            <div class="row g-2 mb-3">
+                                <div class="col-6">
+                                    <input type="checkbox" class="btn-check" id="showCorrectCheck" autocomplete="off" onchange="toggleShowCorrect()">
+                                    <label class="btn btn-outline-success btn-sm w-100 fw-bold" for="showCorrectCheck">👁️ Corretta</label>
+                                </div>
+                                <div class="col-6">
+                                    <input type="checkbox" class="btn-check" id="showPercentCheck" autocomplete="off" onchange="toggleShowPercent()">
+                                    <label class="btn btn-outline-warning btn-sm w-100 fw-bold" for="showPercentCheck">📊 % Stats</label>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-column gap-2">
+                                <button onclick="stopLive()" class="btn btn-danger btn-sm w-100 fw-bold shadow-sm">🛑 STOP VOTAZIONE</button>
+                                <button onclick="resetTotale()" class="btn btn-outline-danger btn-sm w-100 fw-bold" style="border-style: dashed;">🧨 RESET DOMANDA E VOTI</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. SCALETTA DOMANDE (MEMORIA VISIVA) -->
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#panelScaletta">
+                        📑 DOMANDE PROGRAMMATE (<span id="countQ">0</span>)
+                    </button>
+                </h2>
+                <div id="panelScaletta" class="accordion-collapse collapse">
+                    <div class="accordion-body p-0">
+                        <div id="savedList" class="list-group list-group-flush" style="overflow-y: auto; background: rgba(0,0,0,0.2);">
+                            <!-- Qui appariranno le domande -->
+                        </div>
+                        <div class="p-2 border-top border-secondary">
+                            <button onclick="svuotaArchivio()" class="btn btn-sm btn-outline-warning w-100" style="font-size: 0.7rem;">Svuota Domande Programmate</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2b. IMPORTA DA OFFICE (NUOVO) -->
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#panelImport">
+                        📂 IMPORTA DA WORD / PPT
+                    </button>
+                </h2>
+                <div id="panelImport" class="accordion-collapse collapse">
+                    <div class="accordion-body">
+                        <label class="small fw-bold text-info text-uppercase mb-2">Seleziona Documento</label>
+                        <input type="file" id="officeFile" class="form-control form-control-sm mb-3" accept=".docx,.pptx">
+                        
+                        <div id="importPreview" class="mb-3 d-none">
+                            <label class="small fw-bold text-warning text-uppercase mb-1">Domande Rilevate:</label>
+                            <div id="importList" class="p-2 border border-secondary rounded bg-dark bg-opacity-50" style="max-height: 200px; overflow-y: auto; font-size: 0.8rem;">
+                            </div>
+                        </div>
+
+                        <button onclick="uploadAndParse()" id="btnUpload" class="btn btn-outline-info w-100 fw-bold btn-sm">1. ANALIZZA FILE</button>
+                        <button onclick="salvaImportate()" id="btnSaveImport" class="btn btn-success w-100 fw-bold btn-sm mt-2 d-none">2. AGGIUNGI TUTTE A SCALETTA</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. GRAFICA (RIPRISTINATO) -->
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#panelGraph">
+                        📊 TIPO GRAFICO
+                    </button>
+                </h2>
+                <div id="panelGraph" class="accordion-collapse collapse">
+                    <div class="accordion-body">
+                        <label class="small fw-bold text-light text-uppercase">Visualizzazione</label>
+                        <select id="chartType" class="form-select mt-2" onchange="changeChartType()">
+                            <option value="bar">Cilindri 3D (Verticali)</option>
+                            <option value="horizontal">Barre 3D (Orizzontali)</option>
+                            <option value="pie">Torta 3D</option>
+                            <option value="doughnut">Ciambella 3D</option>
+                            <option value="funnel3d">Imbuto 3D</option>
+                            <option value="pyramid3d">Piramide 3D</option>
+                        </select>
+                        <small class="text-white-50 mt-2 d-block" style="font-size: 0.7rem;">Nota: La Word Cloud ha una visualizzazione fissa.</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. PERSONALIZZA COLORI -->
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#panelColors">
+                        🎨 PERSONALIZZA COLORI
+                    </button>
+                </h2>
+                <div id="panelColors" class="accordion-collapse collapse">
+                    <div class="accordion-body">
+                        <label class="small fw-bold text-white-50 mb-1">Sfondo</label>
+                        <div id="paletteBg" class="d-flex flex-wrap gap-1 mb-3"></div>
+
+                        <label class="small fw-bold text-white-50 mb-1">Titolo Domanda</label>
+                        <div id="paletteTitle" class="d-flex flex-wrap gap-1 mb-3"></div>
+                        
+                        <label class="small fw-bold text-white-50 mb-1">Etichette</label>
+                        <div id="paletteAnswers" class="d-flex flex-wrap gap-1 mb-3"></div>
+
+                        <label class="small fw-bold text-white-50 mb-1">Grafico</label>
+                        <div id="paletteChart" class="d-flex flex-wrap gap-1 mb-2"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. SFONDO PERSONALIZZATO -->
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#panelBgImage">
+                        🖼️ SFONDO PERSONALIZZATO
+                    </button>
+                </h2>
+                <div id="panelBgImage" class="accordion-collapse collapse">
+                    <div class="accordion-body">
+                        <label class="small fw-bold text-white-50 mb-2">Carica Immagine</label>
+                        <input type="file" id="bgInput" class="form-control form-control-sm mb-3 bg-dark text-white border-secondary" accept="image/*">
+                        
+                        <div class="d-grid gap-2">
+                            <button onclick="uploadBackground(this)" class="btn btn-info fw-bold shadow-sm">CARICA SFONDO 📤</button>
+                            <button onclick="removeBackground()" class="btn btn-outline-danger btn-sm">RIMUOVI SFONDO ❌</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+
+            <!-- 4. QR CODE VOTAZIONE -->
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#panelQR">
+                        📱 QR CODE VOTAZIONE
+                    </button>
+                </h2>
+                <div id="panelQR" class="accordion-collapse collapse">
+                    <div class="accordion-body text-center">
+                        <div class="qr-card mx-auto">
+                            <img src="data:image/png;base64, {{ qr }}" class="qr-img" alt="QR Code">
+                            <div class="small text-muted mt-2 fw-bold" style="font-size: 0.75rem">{{ url }}</div>
+                            <hr class="border-secondary my-2">
+                            <button onclick="window.open('/vote', '_blank')" class="btn btn-sm btn-outline-primary w-100" style="font-size: 0.7rem;">Apri Link Voto</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. REPORT (NUOVO) -->
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#panelReport">
+                        📊 REPORT RISULTATI
+                    </button>
+                </h2>
+                <div id="panelReport" class="accordion-collapse collapse">
+                    <div class="accordion-body">
+                        <p class="small text-white-50">Genera un documento con le statistiche di tutte le domande in scaletta.</p>
+                        <button onclick="scaricaReport()" class="btn btn-primary w-100 fw-bold">📥 SCARICA REPORT (CSV)</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    
+    <!-- FOOTER SIDEBAR -->
+    <div class="p-3 border-top border-secondary bg-dark bg-opacity-10 text-center">
+        <a href="/logout" class="btn btn-sm btn-danger w-100 fw-bold">🔒 LOGOUT</a>
+    </div>
+</div>
+
+<div class="main-content">
+    <h1 class="display-6 fw-bold mb-3 text-center text-white" id="liveQuestion" style="text-shadow: 0 2px 10px rgba(0,0,0,0.5);">Nessun sondaggio attivo</h1>
+    
+    <div class="chart-container">
+        <div id="chart" style="width:100%; height:100%;"></div>
+    </div>
+    
+    <div class="mt-3 p-3 rounded bg-dark bg-opacity-50 border border-secondary text-center">
+        <span class="text-white-50 text-uppercase small ls-1">Totale Voti</span>
+        <div id="totalVotes" class="display-6 fw-bold text-white">0</div>
+    </div>
+</div>
+
+<script>
+    // --- RESIZE LOGIC ---
+    const sidebar = document.getElementById('sidebar');
+    const resizer = document.getElementById('resizer');
+    let isResizing = false;
+    resizer.addEventListener('mousedown', () => isResizing = true);
+    document.addEventListener('mousemove', (e) => {
+        if (!isResizing) return;
+        let w = e.clientX;
+        if (w >= 300 && w <= 700) { sidebar.style.width = w + 'px'; if(myChart) myChart.resize(); }
+    });
+    document.addEventListener('mouseup', () => isResizing = false);
+
+    // --- OPTIONS LOGIC ---
+    const optionsContainer = document.getElementById('optionsContainer');
+
+    window.addOption = function(text = '', isCorrect = false) {
+        const idx = optionsContainer.children.length;
+        const letter = String.fromCharCode(65 + idx);
+        
+        const div = document.createElement('div');
+        div.className = "input-group mb-2 option-row";
+        div.innerHTML = `
+            <span class="input-group-text bg-secondary text-white border-secondary fw-bold" style="width: 40px; justify-content: center;">${letter}</span>
+            <input type="text" class="form-control bg-dark text-white border-secondary opt-text" placeholder="Opzione ${letter}" value="${text}">
+            <div class="input-group-text bg-dark border-secondary" title="Segna come risposta corretta">
+                <input class="form-check-input mt-0 opt-correct" type="checkbox" ${isCorrect ? 'checked' : ''}>
+            </div>
+            <button class="btn btn-outline-danger border-secondary" type="button" onclick="removeOption(this)">×</button>
+        `;
+        optionsContainer.appendChild(div);
+    };
+
+    window.removeOption = function(btn) {
+        btn.closest('.option-row').remove();
+        reindexOptions();
+    };
+
+    function reindexOptions() {
+        const rows = optionsContainer.querySelectorAll('.option-row');
+        rows.forEach((row, idx) => {
+            const letter = String.fromCharCode(65 + idx);
+            row.querySelector('.input-group-text').innerText = letter;
+            row.querySelector('.opt-text').placeholder = `Opzione ${letter}`;
+        });
+    }
+
+    // Inizializza con 2 opzioni vuote
+    window.addEventListener('DOMContentLoaded', () => {
+        if(optionsContainer.children.length === 0) {
+            addOption();
+            addOption();
+        }
+    });
+
+    // --- APP LOGIC ---
+    let myChart = null; // Highcharts instance
+    let currentType = 'column'; // Highcharts usa 'column' per barre verticali
+    let lastData = null;
+    let allSavedQuestions = {};
+
+    window.onload = function() {
+        initPalettes();
+        
+        // Rendi i pannelli trascinabili (ordinabili)
+        const el = document.getElementById('adminMenu');
+        new Sortable(el, {
+            animation: 150,
+            handle: '.accordion-header', // Trascina dall'intestazione
+            ghostClass: 'bg-info',       // Classe quando trascinato
+            onStart: function() { document.body.style.cursor = 'grabbing'; },
+            onEnd: function() { document.body.style.cursor = 'default'; }
+        });
+
+        // Rendi le OPZIONI trascinabili (molto utile per riordinare risposte)
+        new Sortable(document.getElementById('optionsContainer'), {
+            animation: 150,
+            handle: '.input-group-text', // Trascina dalla lettera/icona
+            ghostClass: 'bg-secondary',
+            onEnd: function() { reindexOptions(); } // Ricalcola lettere A, B, C...
+        });
+
+        // Rendi la LISTA DOMANDE PROGRAMMATE trascinabile (solo visuale per ora)
+        new Sortable(document.getElementById('savedList'), {
+            animation: 150,
+            ghostClass: 'bg-secondary'
+        });
+
+        const db = window.db; const ref = window.ref; const onValue = window.onValue; const push = window.push; const set = window.set; const remove = window.remove; 
+
+        // 1. MONITOR SONDAGGIO CORRENTE
+        onValue(ref(db, 'current_survey'), (snap) => {
+            const data = snap.val();
+            lastData = data;
+            const badgeOpen = document.getElementById('statusOpen');
+            const badgeClosed = document.getElementById('statusClosed');
+
+            if (data && data.active) {
+                document.getElementById('liveQuestion').innerText = data.question + (data.type === 'wordcloud' ? " (Word Cloud)" : (data.multi ? " (Multipla)" : ""));
+                updateChart(data.options || [], data.votes || {}, data.type);
+                
+                // MOSTRA VERDE, NASCONDI ROSSO
+                badgeOpen.style.display = "block";
+                badgeClosed.style.display = "none";
+                
+                // Aggiorna checkbox
+                document.getElementById('showCorrectCheck').checked = data.show_correct || false;
+                document.getElementById('showPercentCheck').checked = data.show_percent || false;
+
+                // Aggiorna Colori (Feedback visivo palette)
+                if (data.theme) {
+                    const updateSelection = (id, color) => {
+                        const c = document.getElementById(id);
+                        if (!c || !color) return;
+                        Array.from(c.children).forEach(div => {
+                            // Confronta colore esadecimale (semplificato)
+                            // Nota: i colori nel DOM potrebbero essere convertiti in rgb(), qui usiamo l'esadecimale della lista.
+                            // Per semplicità, ci basiamo sul fatto che i div sono generati da themeColors nell'ordine.
+                            // Ma un confronto esatto è meglio.
+                            // Qui resetto tutto e cerco di matchare il background color inline.
+                            div.style.borderColor = 'rgba(255,255,255,0.2)';
+                            div.style.boxShadow = 'none';
+                            // Converti color input in rgb per confronto se necessario, ma qui color viene dal DB (hex).
+                            // Se il div.style.backgroundColor (rgb) matcha color (hex)
+                            // Facciamo un check approssimativo o ci fidiamo del click.
+                            // Per ora, nessun feedback "attivo" persistente complesso, solo al click.
+                        });
+                    };
+                    // Se volessimo implementare la selezione persistente, servirebbe logica di conversione colore.
+                }
+
+            } else {
+                document.getElementById('liveQuestion').innerText = (data && data.question) ? "Votazione Sospesa: " + data.question : "In attesa di sondaggio...";
+                if(myChart && (!data || !data.question)) { 
+                    myChart.series[0].setData([]);
+                    myChart.setTitle({ text: 'In attesa...' });
+                }
+                document.getElementById('totalVotes').innerText = (data && data.votes) ? Object.values(data.votes).reduce((a,b)=>a+b,0) : 0;
+
+                // MOSTRA ROSSO (solo se c'è stata una sessione), NASCONDI VERDE
+                badgeOpen.style.display = "none";
+                badgeClosed.style.display = (data && data.question) ? "block" : "none";
+            }
+        });
+
+        // 2. MONITOR SCALETTA (MEMORIA VISIVA)
+        onValue(ref(db, 'saved_questions'), (snap) => {
+            allSavedQuestions = snap.val() || {};
+            const list = document.getElementById('savedList');
+            const countLabel = document.getElementById('countQ');
+            list.innerHTML = '';
+            const data = snap.val();
+            
+            if (!data) {
+                list.innerHTML = '<div class="text-center text-muted small p-4">La scaletta è vuota.<br>Aggiungi domande sopra.</div>';
+                countLabel.innerText = '0';
+                return;
+            }
+
+            const keys = Object.keys(data);
+            countLabel.innerText = keys.length;
+            
+            keys.forEach((key, index) => {
+                const item = data[key];
+                const num = index + 1; 
+                const div = document.createElement('div');
+                div.className = "list-group-item bg-transparent text-white border-secondary p-3";
+                
+                div.innerHTML = `
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <span class="badge bg-info text-dark">#${num}</span>
+                        <div>
+                            <button onclick="caricaDomanda('${key}')" class="btn btn-sm btn-outline-light py-0 px-2 me-1">✏️</button>
+                            <button onclick="eliminaDomanda('${key}')" class="btn btn-sm btn-outline-danger py-0 px-2">×</button>
+                        </div>
+                    </div>
+                    <div class="fw-bold mb-1" style="font-size: 0.95rem;">${item.question}</div>
+                    <div class="small text-white-50">${item.options.length} opzioni</div>
+                    <button onclick="lanciaDaScaletta('${key}')" class="btn btn-sm btn-primary w-100 mt-2 py-1 fw-bold">LANCIA QUESTA 🚀</button>
+                `;
+                list.appendChild(div);
+            });
+        });
+
+        function getOptionsFromDOM() {
+            const rows = Array.from(document.querySelectorAll('.option-row'));
+            const options = [];
+            const correctIndices = [];
+            
+            rows.forEach((row, idx) => {
+                const txt = row.querySelector('.opt-text').value.trim();
+                if(txt) {
+                    options.push(txt);
+                    if(row.querySelector('.opt-correct').checked) {
+                        correctIndices.push(idx);
+                    }
+                }
+            });
+            return { options, correctIndices };
+        }
+
+        function autoSaveToScaletta(data) {
+            // Controllo duplicati per non intasare la scaletta
+            const exists = Object.values(allSavedQuestions).some(item => 
+                item.question === data.question && 
+                JSON.stringify(item.options) === JSON.stringify(data.options || [])
+            );
+
+            if (!exists) {
+                push(ref(db, 'saved_questions'), { 
+                    question: data.question, 
+                    options: data.options || [], 
+                    correctIndices: data.correctIndices || [],
+                    multi: data.multi || false,
+                    type: data.type || 'poll'
+                });
+            }
+        }
+
+        window.lanciaSondaggio = function() {
+            const q = document.getElementById('qInput').value.trim();
+            const { options, correctIndices } = getOptionsFromDOM();
+            const multi = document.getElementById('multiCheck').checked;
+            
+            if(!q || options.length < 1) return alert("Inserisci una domanda e almeno un'opzione!");
+            
+            // Recupera tipo grafico attuale
+            const chartType = document.getElementById('chartType').value;
+
+            const surveyData = { 
+                question: q, 
+                options: options, 
+                correctIndices: correctIndices,
+                active: true, 
+                multi: multi, 
+                chart_type: chartType,
+                show_percent: true,
+                votes: {} 
+            };
+
+            autoSaveToScaletta(surveyData);
+            window.set(window.ref(window.db, 'current_survey'), surveyData);
+        };
+
+        window.lanciaWordCloud = function() {
+            const q = document.getElementById('qInput').value.trim() || "Scrivi una parola...";
+            const surveyData = { 
+                question: q, 
+                active: true, 
+                type: 'wordcloud', 
+                votes: {} 
+            };
+
+            autoSaveToScaletta(surveyData);
+            window.set(window.ref(window.db, 'current_survey'), surveyData);
+        };
+
+        window.lanciaDaScaletta = function(key) {
+            window.get(window.child(window.ref(window.db, 'saved_questions'), key)).then((snap) => {
+                if(snap.exists()) {
+                    const data = snap.val();
+                    window.set(window.ref(window.db, 'current_survey'), { 
+                        question: data.question, 
+                        options: data.options, 
+                        correctIndices: data.correctIndices || [],
+                        active: true, 
+                        multi: data.multi || false, 
+                        show_percent: true, // DEFAULT PERCENTUALE ATTIVA
+                        votes: {} 
+                    });
+                }
+            });
+        };
+
+        window.lanciaWordCloud = function() {
+            const q = document.getElementById('qInput').value || "Scrivi una parola...";
+            window.set(window.ref(window.db, 'current_survey'), { 
+                question: q, active: true, type: 'wordcloud', votes: {} 
+            });
+        };
+
+        window.lanciaSondaggio = function() {
+            const q = document.getElementById('qInput').value;
+            const { options, correctIndices } = getOptionsFromDOM();
+            const multi = document.getElementById('multiCheck').checked;
+            
+            if(!q || options.length < 1) return alert("Inserisci una domanda e almeno un'opzione!");
+            
+            window.set(window.ref(window.db, 'current_survey'), { 
+                question: q, 
+                options: options, 
+                correctIndices: correctIndices,
+                active: true, 
+                multi: multi, 
+                votes: {} 
+            });
+        };
+
+        window.resetVotiSolo = function() {
+            if(confirm("Azzerare i voti mantenendo la domanda attiva?")) {
+                window.set(window.ref(window.db, 'current_survey/votes'), {});
+            }
+        };
+
+        window.stopLive = function() {
+            if (lastData && lastData.question) {
+                let exists = false;
+                Object.values(allSavedQuestions).forEach(item => {
+                    if (item.question === lastData.question) exists = true;
+                });
+
+                if (!exists) {
+                    window.push(window.ref(window.db, 'saved_questions'), {
+                        question: lastData.question,
+                        options: lastData.options || [],
+                        correctIndices: lastData.correctIndices || [],
+                        multi: lastData.multi || false
+                    });
+                }
+            }
+            window.set(window.ref(window.db, 'current_survey/active'), false);
+        };
+
+        window.resetWordCloud = function() {
+            if(confirm("Azzerare tutte le parole nella Word Cloud?")) {
+                window.set(window.ref(window.db, 'current_survey/votes'), {});
+            }
+        };
+
+        window.resetTotale = function() {
+            if(confirm("Sei sicuro? Questo cancellerà la domanda attuale e tutti i voti ricevuti.")) {
+                window.set(window.ref(window.db, 'current_survey'), { active: false, question: "", options: [], votes: {} });
+                pulisciCampi();
+            }
+        };
+
+        window.scaricaReport = function() {
+            window.get(window.ref(window.db)).then((snap) => {
+                const data = snap.val();
+                if (!data) return alert("Nessun dato disponibile.");
+
+                let csv = "DOMANDA;OPZIONE;CORRETTA;VOTI ASSOLUTI;PERCENTUALE (%)\n";
+                
+                // Analisi domande in scaletta o attive
+                const current = data.current_survey;
+                const saved = data.saved_questions || {};
+
+                const processQuestion = (q, options, votes, correctIndices = []) => {
+                    const total = Object.values(votes || {}).reduce((a, b) => a + b, 0);
+                    options.forEach((opt, idx) => {
+                        const v = votes ? (votes[opt] || 0) : 0;
+                        const p = total > 0 ? ((v / total) * 100).toFixed(1) : "0";
+                        const isCorrect = correctIndices.includes(idx) ? "SI" : "NO";
+                        csv += `"${q}";"${opt}";"${isCorrect}";${v};${p}%\n`;
+                    });
+                    csv += `;"TOTALE VOTANTI";;${total};100%\n\n`;
+                };
+
+                // Inserisci la domanda attualmente live
+                if (current && current.question) {
+                    csv += "--- RISULTATI LIVE ---\n";
+                    processQuestion(current.question, current.options || [], current.votes || {}, current.correctIndices);
+                }
+
+                // Genera il file e scarica
+                const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement("a");
+                const url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                link.setAttribute("download", "Report_Sondaggio_UPWAY.csv");
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            });
+        };
+
+        window.svuotaArchivio = function() {
+            if(confirm("Eliminare TUTTE le domande programmate?")) {
+                set(ref(db, 'saved_questions'), null);
+            }
+        };
+
+        window.eliminaDomanda = function(key) {
+            set(ref(db, 'saved_questions/' + key), null);
+        };
+
+        window.caricaDomanda = function(key) {
+            window.get(window.child(window.ref(window.db, 'saved_questions'), key)).then((snap) => {
+                if(snap.exists()) {
+                    const data = snap.val();
+                    document.getElementById('qInput').value = data.question;
+                    document.getElementById('multiCheck').checked = data.multi || false;
+                    
+                    // Pulisci e rigenera opzioni
+                    optionsContainer.innerHTML = '';
+                    if(data.options) {
+                        data.options.forEach((opt, idx) => {
+                            const isCorrect = data.correctIndices ? data.correctIndices.includes(idx) : false;
+                            addOption(opt, isCorrect);
+                        });
+                    } else {
+                        addOption(); addOption();
+                    }
+
+                    new bootstrap.Collapse(document.getElementById('panelSetup'), { show: true });
+                }
+            });
+        };
+
+        // TASTI FUNZIONE
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'F6') {
+                e.preventDefault();
+                toggleProjector();
+            }
+            if (e.key === 'Escape') {
+                if (document.fullscreenElement) {
+                    document.exitFullscreen();
+                } else if (projWin && !projWin.closed) {
+                    projWin.close();
+                    projWin = null;
+                }
+            }
+        });
+    };
+    
+    // --- IMPORT OFFICE LOGIC ---
+    let importedQuestions = [];
+
+    window.uploadAndParse = function() {
+        const fileInput = document.getElementById('officeFile');
+        if (!fileInput.files[0]) return alert("Seleziona un file!");
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        const btn = document.getElementById('btnUpload');
+        btn.innerText = "⌛ ANALISI IN CORSO...";
+        btn.disabled = true;
+
+        fetch('/import', {
+            method: 'POST',
+            body: formData
+        })
+        .then(res => res.json())
+        .then(data => {
+            btn.innerText = "1. ANALIZZA FILE";
+            btn.disabled = false;
+
+            if (data.error) return alert(data.error);
+
+            importedQuestions = data.questions;
+            const preview = document.getElementById('importPreview');
+            const list = document.getElementById('importList');
+            const btnSave = document.getElementById('btnSaveImport');
+
+            if (importedQuestions.length === 0) {
+                alert("Nessuna domanda trovata nel formato supportato (Domanda? + Opzioni).");
+                return;
+            }
+
+            list.innerHTML = importedQuestions.map(q => `
+                <div class="mb-2 p-1 border-bottom border-secondary">
+                    <div class="fw-bold text-info">• ${q.question}</div>
+                    <div class="text-white-50">${q.options.join(', ')}</div>
+                </div>
+            `).join('');
+
+            preview.classList.remove('d-none');
+            btnSave.classList.remove('d-none');
+        })
+        .catch(err => {
+            alert("Errore caricamento: " + err);
+            btn.innerText = "1. ANALIZZA FILE";
+            btn.disabled = false;
+        });
+    };
+
+    window.salvaImportate = function() {
+        if (!importedQuestions.length) return;
+        
+        const db = window.db; const ref = window.ref; const push = window.push;
+        
+        importedQuestions.forEach(q => {
+            push(ref(db, 'saved_questions'), { 
+                question: q.question, 
+                options: q.options, 
+                correctIndices: [],
+                multi: false 
+            });
+        });
+
+        alert(`Importate ${importedQuestions.length} domande in scaletta!`);
+        document.getElementById('importPreview').classList.add('d-none');
+        document.getElementById('btnSaveImport').classList.add('d-none');
+        document.getElementById('officeFile').value = '';
+    };
+
+    window.pulisciCampi = function() {
+        document.getElementById('qInput').value = '';
+        document.getElementById('oInput').value = ''; // Compatibilità
+        document.getElementById('multiCheck').checked = false;
+        document.getElementById('showCorrectCheck').checked = false;
+        optionsContainer.innerHTML = '';
+        addOption(); addOption();
+    };
+
+    window.toggleShowCorrect = function() {
+        const isChecked = document.getElementById('showCorrectCheck').checked;
+        window.update(window.ref(window.db, 'current_survey'), { show_correct: isChecked });
+    };
+
+    window.toggleShowPercent = function() {
+        const isChecked = document.getElementById('showPercentCheck').checked;
+        window.update(window.ref(window.db, 'current_survey'), { show_percent: isChecked });
+    };
+
+    // --- COLOR PALETTE LOGIC ---
+    const themeColors = [
+        '#1e293b', '#0f172a', '#000000', '#334155', '#475569', // Darks
+        '#ffffff', '#f1f5f9', '#cbd5e1', '#94a3b8', // Lights
+        '#ef4444', '#f97316', '#f59e0b', '#eab308', // Reds/Oranges
+        '#84cc16', '#22c55e', '#10b981', '#14b8a6', // Greens/Teals
+        '#06b6d4', '#0ea5e9', '#3b82f6', '#6366f1', // Blues
+        '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e' // Purples/Pinks
+    ];
+
+    function initPalettes() {
+        const create = (id, field) => {
+            const c = document.getElementById(id);
+            if(!c) return;
+            c.innerHTML = '';
+            themeColors.forEach(color => {
+                const div = document.createElement('div');
+                div.style.cssText = `width: 28px; height: 28px; background-color: ${color}; cursor: pointer; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; transition: transform 0.1s;`;
+                div.onmouseover = () => div.style.transform = 'scale(1.2)';
+                div.onmouseout = () => div.style.transform = 'scale(1)';
+                div.onclick = () => {
+                    // Feedback visivo immediato
+                    Array.from(c.children).forEach(ch => {
+                        ch.style.borderColor = 'rgba(255,255,255,0.2)';
+                        ch.style.boxShadow = 'none';
+                        ch.style.transform = 'scale(1)';
+                    });
+                    div.style.borderColor = '#fff';
+                    div.style.boxShadow = '0 0 8px white';
+                    div.style.transform = 'scale(1.1)';
+
+                    // Salvataggio su Firebase (usa set su nodo foglia per sicurezza)
+                    if (window.set && window.ref && window.db) {
+                        window.set(window.ref(window.db, `current_survey/theme/${field}`), color)
+                        .catch(e => alert("Errore cambio colore: " + e));
+                    } else {
+                        console.error("Firebase non inizializzato");
+                    }
+                };
+                c.appendChild(div);
+            });
+        };
+        create('paletteBg', 'bg_color');
+        create('paletteTitle', 'title_color');
+        create('paletteAnswers', 'answers_color');
+        create('paletteChart', 'chart_color');
+    }
+
+    // Call initPalettes when DOM is ready (called inside window.onload or explicitly here if safe)
+    // We'll call it inside window.onload below.
+
+    window.uploadBackground = function(btn) {
+        const fileInput = document.getElementById('bgInput');
+        const file = fileInput.files[0];
+        if(!file) return alert("Seleziona un file!");
+        
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        const originalText = btn.innerText;
+        btn.innerText = "Caricamento...";
+        btn.disabled = true;
+
+        fetch('/upload_bg', { method: 'POST', body: formData })
+        .then(r => r.json().then(data => ({status: r.status, body: data})))
+        .then(res => {
+            btn.innerText = originalText;
+            btn.disabled = false;
+            
+            if(res.status !== 200 || res.body.error) {
+                alert("Errore Server: " + (res.body.error || "Codice " + res.status));
+            } else {
+                // Aggiorna Firebase
+                window.set(window.ref(window.db, 'current_survey/theme/bg_image'), res.body.url)
+                .then(() => {
+                    alert("Sfondo caricato e applicato!");
+                    fileInput.value = ''; 
+                })
+                .catch(e => alert("Errore salvataggio DB: " + e));
+            }
+        })
+        .catch(err => {
+            btn.innerText = originalText;
+            btn.disabled = false;
+            alert("Errore di rete: " + err);
+        });
+    };
+
+    window.removeBackground = function() {
+         if(confirm("Rimuovere lo sfondo personalizzato?")) {
+             window.set(window.ref(window.db, 'current_survey/theme/bg_image'), null);
+         }
+    };
+
+    window.updateColors = function() { /* Deprecated by palette clicks */ };
+
+    window.nuovaDomandaSeq = function() {
+        // Funzione deprecata ma lasciata per compatibilità se richiamata
+        pulisciCampi();
+    };
+
+    function changeChartType() {
+        const val = document.getElementById('chartType').value;
+        currentType = val;
+
+        if(lastData) updateChart(lastData.options, lastData.votes || {});
+        else initChart();
+
+        // AGGIORNA FIREBASE
+        window.update(window.ref(window.db, 'current_survey'), { chart_type: currentType });
+    }
+
+    function initChart(categories = [], data = []) {
+        const isPie = currentType === 'pie' || currentType === 'doughnut';
+        const isFunnel = currentType === 'funnel3d' || currentType === 'pyramid3d';
+        
+        let actualType = currentType;
+        if (currentType === 'bar') actualType = 'cylinder';
+        else if (currentType === 'horizontal') actualType = 'bar';
+        else if (currentType === 'doughnut') actualType = 'pie';
+        
+        const options3d = { 
+            enabled: true,
+            alpha: 5,
+            beta: 0,
+            depth: 70,
+            viewDistance: 25
+        };
+
+        myChart = Highcharts.chart('chart', {
+            chart: {
+                type: actualType,
+                options3d: options3d,
+                backgroundColor: 'transparent'
+            },
+            title: { text: null },
+            credits: { enabled: false },
+            xAxis: {
+                categories: categories,
+                visible: !isFunnel,
+                labels: { style: { color: '#f1f5f9', fontSize: '14px', fontWeight: 'bold' } },
+                gridLineColor: 'rgba(255,255,255,0.1)'
+            },
+            yAxis: {
+                title: { text: null },
+                visible: !isFunnel,
+                labels: { style: { color: '#ccc' } },
+                gridLineColor: 'rgba(255,255,255,0.1)'
+            },
+            plotOptions: {
+                cylinder: {
+                    depth: 25,
+                    colorByPoint: true,
+                    edgeColor: 'rgba(255,255,255,0.3)',
+                    dataLabels: { enabled: true, color: 'white', style: { textOutline: 'none' } }
+                },
+                bar: {
+                    depth: 25,
+                    colorByPoint: true,
+                    dataLabels: { enabled: true, color: 'white', style: { textOutline: 'none' } }
+                },
+                pie: {
+                    allowPointSelect: true,
+                    cursor: 'pointer',
+                    depth: 35,
+                    innerSize: currentType === 'doughnut' ? '50%' : '0%',
+                    dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f} %', color: 'white', style: { textOutline: 'none' } }
+                },
+                funnel3d: {
+                    depth: 100,
+                    width: '70%',
+                    neckWidth: '30%',
+                    neckHeight: '25%',
+                    dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.y}', color: 'white', style: { textOutline: 'none' } }
+                },
+                pyramid3d: {
+                    depth: 100,
+                    width: '70%',
+                    dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.y}', color: 'white', style: { textOutline: 'none' } }
+                }
+            },
+            colors: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'],
+            legend: { enabled: !isFunnel, itemStyle: { color: '#fff' } },
+            series: [{
+                name: 'Voti',
+                data: data,
+                colorByPoint: true
+            }]
+        });
+    }
+
+    function updateChart(options, votesObj, type = 'poll') {
+        const dataValues = options.map(opt => votesObj[opt] || 0);
+        
+        if (type === 'wordcloud') {
+            const cloudData = Object.keys(votesObj).map(word => ({
+                name: word,
+                weight: votesObj[word]
+            }));
+
+            if (!myChart || myChart.options.chart.type !== 'wordcloud') {
+                if(myChart) myChart.destroy();
+                myChart = Highcharts.chart('chart', {
+                    chart: { backgroundColor: 'transparent', type: 'wordcloud' },
+                    title: { text: null },
+                    series: [{ data: cloudData, name: 'Occorrenze' }],
+                    credits: { enabled: false }
+                });
+            } else {
+                myChart.series[0].setData(cloudData, true, { duration: 500 });
+            }
+            document.getElementById('totalVotes').innerText = Object.values(votesObj).reduce((a,b)=>a+b, 0);
+            return;
+        }
+
+        const total = dataValues.reduce((a,b) => a + b, 0);
+        document.getElementById('totalVotes').innerText = total;
+
+        let seriesData;
+        const isNamedData = currentType === 'pie' || currentType === 'doughnut' || currentType === 'funnel3d' || currentType === 'pyramid3d';
+        
+        if (isNamedData) {
+            seriesData = options.map((opt, i) => ({ name: opt, y: dataValues[i] }));
+        } else {
+            seriesData = dataValues;
+        }
+
+        if (!myChart) {
+            initChart(options, seriesData);
+        } else {
+            const oldType = myChart.options.chart.type;
+            
+            let newHcType = currentType;
+            if (currentType === 'bar') newHcType = 'cylinder';
+            else if (currentType === 'horizontal') newHcType = 'bar';
+            else if (currentType === 'doughnut') newHcType = 'pie';
+
+            if (oldType !== newHcType) {
+                myChart.destroy();
+                initChart(options, seriesData);
+            } else {
+                if (newHcType === 'cylinder' || newHcType === 'bar') {
+                    myChart.xAxis[0].setCategories(options, false);
+                    myChart.series[0].setData(seriesData, true, { duration: 500 });
+                } else {
+                    const wasDoughnut = myChart.options.plotOptions.pie && myChart.options.plotOptions.pie.innerSize !== '0%';
+                    const isDoughnut = currentType === 'doughnut';
+                    
+                    if(wasDoughnut !== isDoughnut) {
+                         myChart.destroy();
+                         initChart(options, seriesData);
+                    } else {
+                        myChart.series[0].setData(seriesData, true, { duration: 500 });
+                    }
+                }
+            }
+        }
+    }
+
+    window.resetSondaggio = function() { window.set(window.ref(window.db, 'current_survey/active'), false); };
+    window.resetVoti = function() { window.set(window.ref(window.db, 'current_survey/votes'), {}); };
+
+    // --- PROJECTOR LOGIC (F6) ---
+    let projWin = null;
+</script>
+</body>
+</html>

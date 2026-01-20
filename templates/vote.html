@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vota Live</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        /* STILE DARK MOBILE - TEMA CHIARO (Slate 800) */
+        :root {
+            --bg-color: #1e293b;
+            --card-bg: rgba(51, 65, 85, 0.9);
+            --accent: #3b82f6;
+            --text: #f8fafc;
+        }
+
+        body { 
+            background-color: var(--bg-color); 
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
+            background-size: 30px 30px;
+            min-height: 100vh; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            color: var(--text);
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        .vote-card { 
+            width: 100%; 
+            max-width: 450px; 
+            background: var(--card-bg); 
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 24px; 
+            padding: 35px; 
+            box-shadow: 0 15px 50px rgba(0,0,0,0.3); 
+        }
+
+        .btn-opt { 
+            width: 100%; 
+            padding: 18px; 
+            margin-bottom: 15px; 
+            border: 1px solid rgba(255,255,255,0.15); 
+            background: rgba(255,255,255,0.08); 
+            color: white;
+            border-radius: 12px; 
+            font-weight: 600; 
+            font-size: 1.1rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-opt:hover {
+            background: rgba(255,255,255,0.15);
+            transform: translateY(-2px);
+        }
+        .btn-opt:active { 
+            background: var(--accent); 
+            border-color: var(--accent);
+            transform: scale(0.98); 
+        }
+
+        .hidden { display: none !important; }
+        
+        /* Animazione Successo */
+        .checkmark { font-size: 80px; color: #4ade80; margin-bottom: 20px; display: block; text-shadow: 0 0 20px rgba(74, 222, 128, 0.5); }
+    </style>
+</head>
+<body>
+
+{% include 'firebase_config.html' %}
+
+<div class="container p-3">
+    
+    <!-- LOADING -->
+    <div id="loading" class="text-center text-white-50">
+        <div class="spinner-border text-primary mb-3" role="status"></div>
+        <p>Connessione...</p>
+    </div>
+
+    <!-- NESSUN SONDAGGIO -->
+    <div id="waiting" class="text-center hidden">
+        <h1 style="font-size: 4rem; opacity: 0.5;">⏳</h1>
+        <h3>In Attesa</h3>
+        <p class="text-white-50">Il sondaggio inizierà a breve.</p>
+    </div>
+
+    <!-- SCHEDA VOTO -->
+    <div id="voting" class="vote-card hidden text-center">
+        <img src="{{ url_for('static', filename='images/logo_upway.png') }}" alt="UPWAY" style="height: 45px; margin-bottom: 25px;">
+        <br>
+        <small class="text-uppercase text-primary fw-bold ls-1">DOMANDA LIVE</small>
+        <h3 class="fw-bold mt-2 mb-4" id="qText">...</h3>
+        <div id="optsContainer"></div>
+        <div class="mt-4 pt-3 border-top border-secondary border-opacity-25">
+            <img src="{{ url_for('static', filename='images/collage_logo.png') }}" alt="Collage Logo" style="height: 35px; opacity: 0.8;">
+        </div>
+    </div>
+
+    <!-- SUCCESS -->
+    <div id="success" class="text-center hidden">
+        <span class="checkmark">✅</span>
+        <h2 id="successTitle">Ricevuto!</h2>
+        <p id="successMsg" class="text-white-50">Il tuo voto è stato registrato.</p>
+        <button id="btnVotaAncora" class="btn btn-outline-primary w-100 p-3 mt-3 fw-bold hidden" onclick="backToVote()">VOTA DI NUOVO</button>
+    </div>
+
+</div>
+
+<script>
+    let lastSurveyData = null;
+
+    function backToVote() {
+        if (lastSurveyData) showVoting(lastSurveyData);
+    }
+
+    window.onload = function() {
+        const db = window.db; const ref = window.ref; const runTransaction = window.runTransaction; const onValue = window.onValue;
+
+        const surveyRef = ref(db, 'current_survey');
+        onValue(surveyRef, (snapshot) => {
+            document.getElementById('loading').classList.add('hidden');
+            const data = snapshot.val();
+            lastSurveyData = data;
+            if (data && data.active) showVoting(data);
+            else showWaiting();
+        });
+
+        function showWaiting() {
+            document.getElementById('waiting').classList.remove('hidden');
+            document.getElementById('voting').classList.add('hidden');
+            document.getElementById('success').classList.add('hidden');
+        }
+
+        let selectedOptions = [];
+        let currentQuestionText = "";
+
+        function showVoting(data) {
+            currentQuestionText = data.question;
+            const voted = JSON.parse(localStorage.getItem('voted_counts') || '{}');
+            const voteCount = voted[currentQuestionText] || 0;
+            const MAX_VOTES = 2;
+            
+            if (voteCount >= MAX_VOTES) {
+                document.getElementById('waiting').classList.add('hidden');
+                document.getElementById('voting').classList.add('hidden');
+                document.getElementById('success').classList.remove('hidden');
+                document.getElementById('successTitle').innerText = "Voti Terminati";
+                document.getElementById('successMsg').innerText = "Hai già espresso i tuoi " + MAX_VOTES + " voti per questa domanda.";
+                document.getElementById('btnVotaAncora').classList.add('hidden');
+                return;
+            }
+
+            // Reset UI
+            document.getElementById('waiting').classList.add('hidden');
+            document.getElementById('success').classList.add('hidden');
+            document.getElementById('voting').classList.remove('hidden');
+
+            document.getElementById('qText').innerText = data.question + (data.multi ? " (Scelte multiple)" : "");
+            const c = document.getElementById('optsContainer');
+            c.innerHTML = '';
+            selectedOptions = [];
+
+            if (data.type === 'wordcloud') {
+                c.innerHTML = `
+                    <div class="mb-3">
+                        <input type="text" id="wordInput" class="form-control p-3 text-center fw-bold" placeholder="Tua parola..." maxlength="20" style="background: rgba(255,255,255,0.1); color: white; border: 1px solid var(--accent);">
+                        <button onclick="inviaParola()" class="btn btn-primary w-100 p-3 mt-3 fw-bold">INVIA PAROLA ☁️</button>
+                    </div>
+                `;
+                return;
+            }
+
+            if(data.options) {
+                data.options.forEach((opt, index) => {
+                    let letter = String.fromCharCode(65 + index);
+                    let btn = document.createElement('button');
+                    btn.className = 'btn-opt text-start';
+                    btn.innerHTML = `<span class="badge bg-light text-dark me-2">${letter}</span> ${opt}`;
+                    btn.id = 'opt-' + btoa(opt).replace(/=/g, '');
+                    btn.onclick = () => {
+                        if (data.multi) {
+                            toggleOption(opt, btn);
+                        } else {
+                            inviaVoto(opt);
+                        }
+                    };
+                    c.appendChild(btn);
+                });
+
+                if (data.multi) {
+                    let submitBtn = document.createElement('button');
+                    submitBtn.className = 'btn btn-primary w-100 p-3 mt-3 fw-bold';
+                    submitBtn.innerText = 'INVIA VOTI';
+                    submitBtn.onclick = () => inviaVotiMultipli();
+                    c.appendChild(submitBtn);
+                }
+            }
+        }
+
+        function toggleOption(opt, btn) {
+            const index = selectedOptions.indexOf(opt);
+            if (index > -1) {
+                selectedOptions.splice(index, 1);
+                btn.style.background = 'rgba(255,255,255,0.05)';
+                btn.style.borderColor = 'rgba(255,255,255,0.1)';
+            } else {
+                selectedOptions.push(opt);
+                btn.style.background = '#3b82f6';
+                btn.style.borderColor = '#3b82f6';
+            }
+        }
+
+        function markAsVoted() {
+            const voted = JSON.parse(localStorage.getItem('voted_counts') || '{}');
+            voted[currentQuestionText] = (voted[currentQuestionText] || 0) + 1;
+            localStorage.setItem('voted_counts', JSON.stringify(voted));
+
+            const voteCount = voted[currentQuestionText];
+            const MAX_VOTES = 2;
+
+            document.getElementById('voting').classList.add('hidden');
+            document.getElementById('success').classList.remove('hidden');
+
+            if (voteCount < MAX_VOTES) {
+                document.getElementById('successTitle').innerText = "Ricevuto!";
+                document.getElementById('successMsg').innerText = "Voto registrato. Puoi votare ancora una volta!";
+                document.getElementById('btnVotaAncora').classList.remove('hidden');
+            } else {
+                document.getElementById('successTitle').innerText = "Grazie!";
+                document.getElementById('successMsg').innerText = "Hai completato i tuoi voti per questa domanda.";
+                document.getElementById('btnVotaAncora').classList.add('hidden');
+            }
+        }
+
+        window.inviaParola = function() {
+            const word = document.getElementById('wordInput').value.trim().toUpperCase();
+            if (!word) return;
+            
+            const voteRef = ref(db, `current_survey/votes/${word}`);
+            runTransaction(voteRef, (currentVotes) => (currentVotes || 0) + 1)
+            .then(() => markAsVoted());
+        };
+
+        window.inviaVoto = function(choice) {
+            const voteRef = ref(db, `current_survey/votes/${choice}`);
+            runTransaction(voteRef, (currentVotes) => (currentVotes || 0) + 1)
+            .then(() => markAsVoted());
+        };
+
+        window.inviaVotiMultipli = function() {
+            if (selectedOptions.length === 0) return alert("Seleziona almeno un'opzione!");
+            
+            const promises = selectedOptions.map(choice => {
+                const voteRef = ref(db, `current_survey/votes/${choice}`);
+                return runTransaction(voteRef, (currentVotes) => (currentVotes || 0) + 1);
+            });
+
+            Promise.all(promises).then(() => markAsVoted());
+        };
+    };
+</script>
+</body>
+</html>

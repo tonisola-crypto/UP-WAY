@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vota Live - UPWAY</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root { --bg-color: #1e293b; --card-bg: rgba(51, 65, 85, 0.9); --accent: #3b82f6; --text: #f8fafc; }
+        body { background-color: var(--bg-color); color: var(--text); font-family: 'Segoe UI', sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+        .vote-card { width: 95%; max-width: 450px; background: var(--card-bg); border-radius: 24px; padding: 30px; box-shadow: 0 15px 50px rgba(0,0,0,0.3); text-align: center; }
+        .btn-opt { width: 100%; padding: 15px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: white; border-radius: 12px; font-weight: 600; text-align: left; }
+        .btn-opt:active { background: var(--accent); }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <div class="container p-3">
+        <div id="waiting" class="text-center">
+            <h1 style="font-size: 4rem;">⏳</h1>
+            <h3>In Attesa</h3>
+            <p class="text-white-50">Il sondaggio inizierà a breve.</p>
+        </div>
+
+        <div id="voting" class="vote-card hidden">
+            <img src="static/images/logo_upway.png" alt="Logo" style="height: 40px; margin-bottom: 20px;">
+            <h3 id="qText" class="fw-bold mb-4">...</h3>
+            <div id="optsContainer"></div>
+        </div>
+
+        <div id="success" class="text-center hidden">
+            <h1 style="font-size: 4rem;">✅</h1>
+            <h2 id="successTitle">Ricevuto!</h2>
+            <p id="successMsg">Il tuo voto è stato registrato.</p>
+            <button id="btnVotaAncora" class="btn btn-outline-primary w-100 mt-3 hidden" onclick="location.reload()">VOTA DI NUOVO</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCqyhm6iH-2hceQWOWcvk9luIk5fTARb_Y",
+            authDomain: "survey-app-smart.firebaseapp.com",
+            databaseURL: "https://survey-app-smart-default-rtdb.firebaseio.com", 
+            projectId: "survey-app-smart"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        onValue(ref(db, 'current_survey'), (snap) => {
+            const data = snap.val();
+            if (data && data.active) showVoting(data);
+            else showWaiting();
+        });
+
+        function showWaiting() {
+            document.getElementById('waiting').classList.remove('hidden');
+            document.getElementById('voting').classList.add('hidden');
+            document.getElementById('success').classList.add('hidden');
+        }
+
+        function showVoting(data) {
+            const voted = JSON.parse(localStorage.getItem('voted_counts') || '{}');
+            const count = voted[data.question] || 0;
+            if (count >= 2) {
+                showSuccess("Voti Terminati", "Hai già votato 2 volte.");
+                return;
+            }
+
+            document.getElementById('waiting').classList.add('hidden');
+            document.getElementById('success').classList.add('hidden');
+            document.getElementById('voting').classList.remove('hidden');
+            document.getElementById('qText').innerText = data.question;
+            
+            const c = document.getElementById('optsContainer');
+            c.innerHTML = '';
+            data.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-opt';
+                btn.innerText = opt;
+                btn.onclick = () => inviaVoto(opt, data.question);
+                c.appendChild(btn);
+            });
+        }
+
+        function inviaVoto(choice, q) {
+            runTransaction(ref(db, `current_survey/votes/${choice}`), (v) => (v || 0) + 1).then(() => {
+                const voted = JSON.parse(localStorage.getItem('voted_counts') || '{}');
+                voted[q] = (voted[q] || 0) + 1;
+                localStorage.setItem('voted_counts', JSON.stringify(voted));
+                
+                if (voted[q] < 2) {
+                    showSuccess("Ricevuto!", "Puoi votare ancora una volta!", true);
+                } else {
+                    showSuccess("Grazie!", "Voti completati.");
+                }
+            });
+        }
+
+        function showSuccess(title, msg, showMore = false) {
+            document.getElementById('voting').classList.add('hidden');
+            document.getElementById('success').classList.remove('hidden');
+            document.getElementById('successTitle').innerText = title;
+            document.getElementById('successMsg').innerText = msg;
+            document.getElementById('btnVotaAncora').classList.toggle('hidden', !showMore);
+        }
+    </script>
+</body>
+</html>

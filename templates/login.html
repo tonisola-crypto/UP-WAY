@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <title>Login - Collage Survey</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #1e293b;
+            --card-bg: rgba(51, 65, 85, 0.9);
+            --accent: #3b82f6;
+            --text-main: #f1f5f9;
+        }
+        body { 
+            background-color: var(--bg-color); 
+            /* Rimuoviamo il gradiente CSS statico perché ora c'è il 3D */
+            color: var(--text-main); 
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            overflow: hidden; /* Importante per il 3D */
+        }
+        #bg-3d {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Dietro a tutto */
+        }
+        .login-card {
+            width: 100%;
+            max-width: 400px;
+            background: var(--card-bg);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+            text-align: center;
+            z-index: 10; /* Sopra il 3D */
+        }
+        /* ... resto dello stile ... */
+        .form-control {
+            background: rgba(0,0,0,0.2);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: white;
+            text-align: center;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+        }
+        .form-control:focus {
+            background: rgba(0,0,0,0.3);
+            border-color: var(--accent);
+            color: white;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.3);
+        }
+        .btn-login {
+            width: 100%;
+            padding: 12px;
+            font-weight: bold;
+            font-size: 1.1rem;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="bg-3d"></div>
+
+            <div class="login-card">
+
+                <img src="{{ url_for('static', filename='images/logo_upway.png') }}" alt="Logo" style="height: 150px; margin-bottom: 30px; filter: drop-shadow(0 4px 15px rgba(0,0,0,0.4));">
+
+                
+
+                <h2 class="mb-4 fw-bold">🔐 Accesso UPWAY</h2>        {% if error %}
+            <div class="alert alert-danger p-2 small">{{ error }}</div>
+        {% endif %}
+        <form method="POST">
+            <div class="mb-3">
+                <input type="password" name="password" class="form-control" placeholder="Password" autofocus required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-login">ENTRA</button>
+        </form>
+        <div class="pt-4 border-top border-secondary border-opacity-25" style="margin-top: 60px;">
+            <img src="{{ url_for('static', filename='images/collage_logo.png') }}" alt="Collage Logo" style="height: 75px; opacity: 1; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.2));">
+        </div>
+    </div>
+
+    <!-- CREDIT TAG -->
+    <div style="position: fixed; bottom: 30px; right: 40px; color: rgba(255,255,255,0.8); font-size: 1.5rem; font-weight: 700; letter-spacing: 1.5px; z-index: 1000; text-shadow: 0 4px 8px rgba(0,0,0,0.5); font-style: italic;">
+        Created By Toni Sola
+    </div>
+
+    <!-- THREE.JS SCENE -->
+    <script>
+        const container = document.getElementById('bg-3d');
+        const scene = new THREE.Scene();
+        // Nebbia per profondità (colore sfondo)
+        scene.fog = new THREE.FogExp2(0x1e293b, 0.0015);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        // LUCI
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(10, 20, 10);
+        scene.add(dirLight);
+
+        const objects = [];
+
+        // 1. GENERATORE DI NUVOLETTE (Low Poly)
+        function createCloud() {
+            const cloudGroup = new THREE.Group();
+            
+            // Materiale bianco opaco low poly
+            const mat = new THREE.MeshLambertMaterial({ 
+                color: 0xffffff, 
+                opacity: 0.8, 
+                transparent: true,
+                flatShading: true 
+            });
+
+            // 3-5 sfere unite
+            const blobs = 3 + Math.floor(Math.random() * 3);
+            for(let i=0; i<blobs; i++) {
+                const geo = new THREE.IcosahedronGeometry(1 + Math.random()*0.5, 0); // Low poly sphere
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(
+                    (Math.random() - 0.5) * 2,
+                    (Math.random() - 0.5) * 1,
+                    (Math.random() - 0.5) * 1.5
+                );
+                cloudGroup.add(mesh);
+            }
+            return cloudGroup;
+        }
+
+        // 2. GENERATORE DI PUNTI INTERROGATIVI (Texture su Sprite)
+        function createQuestionTexture() {
+            const cvs = document.createElement('canvas');
+            cvs.width = 128; cvs.height = 128;
+            const ctx = cvs.getContext('2d');
+            ctx.font = 'bold 100px Arial';
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.4)'; // Blu Upway trasparente
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('?', 64, 64);
+            const tex = new THREE.CanvasTexture(cvs);
+            return tex;
+        }
+
+        function createExclamationTexture() {
+            const cvs = document.createElement('canvas');
+            cvs.width = 128; cvs.height = 128;
+            const ctx = cvs.getContext('2d');
+            ctx.font = 'bold 100px Arial';
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.4)'; // Arancione/Ambra trasparente
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('!', 64, 64);
+            const tex = new THREE.CanvasTexture(cvs);
+            return tex;
+        }
+
+        const questionMat = new THREE.SpriteMaterial({ map: createQuestionTexture(), color: 0xffffff, transparent: true, opacity: 0.7 });
+        const exclamationMat = new THREE.SpriteMaterial({ map: createExclamationTexture(), color: 0xffffff, transparent: true, opacity: 0.7 });
+
+        // POPOLA LA SCENA
+        
+        // 1. Nuvole (Ripristinate)
+        for(let i=0; i<40; i++) {
+            const cloud = createCloud();
+            cloud.position.set(
+                (Math.random() - 0.5) * 110,
+                (Math.random() - 0.5) * 40,
+                (Math.random() - 0.5) * 40 - 15
+            );
+            cloud.userData = { 
+                speed: 0.002 + Math.random() * 0.005, 
+                amp: 0.01 + Math.random() * 0.02,
+                rot: (Math.random() - 0.5) * 0.01
+            };
+            scene.add(cloud);
+            objects.push(cloud);
+        }
+
+        // 2. Punti Interrogativi (Ripristinati)
+        for(let i=0; i<50; i++) {
+            const q = new THREE.Sprite(questionMat);
+            q.scale.set(3, 3, 1);
+            q.position.set(
+                (Math.random() - 0.5) * 120,
+                (Math.random() - 0.5) * 50,
+                (Math.random() - 0.5) * 30 - 5
+            );
+            q.userData = { 
+                speed: 0.01 + Math.random() * 0.02, 
+                axis: Math.random() > 0.5 ? 'y' : 'x'
+            };
+            scene.add(q);
+            objects.push(q);
+        }
+
+        // 3. Punti Esclamativi
+        for(let i=0; i<40; i++) {
+            const e = new THREE.Sprite(exclamationMat);
+            e.scale.set(3, 3, 1);
+            e.position.set(
+                (Math.random() - 0.5) * 120,
+                (Math.random() - 0.5) * 50,
+                (Math.random() - 0.5) * 30 - 8
+            );
+            e.userData = { 
+                speed: 0.015 + Math.random() * 0.02, 
+                axis: 'y'
+            };
+            scene.add(e);
+            objects.push(e);
+        }
+
+        camera.position.z = 15;
+
+        // ANIMAZIONE
+        function animate() {
+            requestAnimationFrame(animate);
+
+            objects.forEach(obj => {
+                if (obj.isGroup) { // Nuvola
+                    obj.rotation.y += obj.userData.rot;
+                    obj.position.x += Math.sin(Date.now() * 0.001) * 0.005;
+                } else { // Punto Interrogativo (Sprite guarda sempre camera, muoviamo posizione)
+                    obj.position.y += Math.sin(Date.now() * 0.001 + obj.id) * 0.005;
+                    // Rotazione z per effetto 'fluttuante'
+                    obj.material.rotation += 0.005 * (obj.id % 2 === 0 ? 1 : -1); 
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // RESIZE
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
